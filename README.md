@@ -180,7 +180,7 @@ The art pack is a stack of full-canvas layers. I measured their bounding boxes a
 
 1. `slot-machine1` (base cabinet) behind `bg_gradient` + dots,
 2. two glass strips (`slot-machine5`) marking the reel windows,
-3. our **reel viewports**, placed exactly over the openings (`x = 229 / 359 / 489`, `y = 246`, `108 × 210` art pixels, one cell = 70 px, symbols 96 px, centred on the paylines at art `y = 291 / 351 / 411`),
+3. our **reel viewports**, placed exactly over the openings (`x = 229 / 359 / 489`, `y = 246`, `108 × 210` art pixels = three 70 px row cells, centred on the paylines at art `y = 291 / 351 / 411`). Every row cell carries its own `RectMask2D` and each symbol is drawn at 70 px inside that cell, so a symbol is clipped to its own row and can never draw over a neighbour while the strip scrolls,
 4. payline capsules and row glows,
 5. `slot-machine4` (bezel with holes) and the `slot_machine_Middle_box` tray panel,
 6. the lever (`slot-machine2` up / `slot-machine3` pulled down) clipped by a `RectMask2D` on the cabinet root so it disappears naturally behind the machine's base.
@@ -221,7 +221,7 @@ I wrote `Tools/rtp_simulation.py` first and used it to choose weights and payout
 
 ### 5. Making it feel like a slot machine
 
-* **Reels.** Each reel accelerates, cruises at constant speed, then decelerates and lands with a small overshoot, using a different duration per reel (about 0.75 s → 1.15 s → 1.55 s from left to right) so they stop one after another. A soft motion-blur overlay fades in at speed and out at landing, reel ticks play as symbols pass, and a heavier "clunk" plays as each reel stops.
+* **Reels.** Each reel is a strip of 70 px row cells, every cell masked by its own `RectMask2D`, so one row always shows exactly one symbol — nothing can overlap, at rest or mid-spin. Each reel accelerates, cruises at constant speed, then decelerates and lands with a small overshoot, using a different duration per reel (about 0.75 s → 1.15 s → 1.55 s from left to right) so they stop one after another. A soft motion-blur overlay fades in at speed and out at landing, reel ticks play as symbols pass, and a heavier "clunk" plays as each reel stops.
 * **Lever.** Pressing SPIN tweens the lever down in 0.15 s, holds, then releases over 0.36 s while crossfading between the two provided poses; the same lever also responds to a drag-free click (the button is the primary input on touch devices).
 * **Wins.** Winning rows light up simultaneously with (a) a golden capsule payline bar pulsing across the whole reel area, (b) radial row glows behind the symbols, (c) a floating banner whose text scales in/out (`BannerPop.anim` + a small pop script), (d) a physics-lite coin fountain from the payout tray, and (e) a short cabinet shake for big wins and the jackpot. Strictly pooled particles (no per-win instantiation).
 * **Banner system.** One banner root with four styles — *Win*, *Big Win*, *Free Spins* (cyan), *Jackpot* (gold with heavy coin fountain + shake) — each with a custom-generated dark-indigo ribbon with a glowing gold rim so white/gold text stays readable over the bright reels.

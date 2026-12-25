@@ -407,9 +407,10 @@ namespace SlotGame.EditorTools
 
         /// <summary>
         /// Reel window prefab: a 108 x 210 RectMask2D viewport matching the exact glass opening of
-        /// the supplied cabinet art (art y 246..456). Three rows of 70 art units are centred on the
-        /// paylines (art y 291 / 351 / 411); the 96-unit symbols are slightly taller than a row, so
-        /// the top and bottom rows get cropped by the window just like real mechanical reels.
+        /// the supplied cabinet art (art y 246..456). It is split into three 108 x 70 row cells
+        /// (ReelView builds them at runtime, one RectMask2D each) so every symbol is drawn at most
+        /// 70 units tall and stays inside its own row - symbols scroll row by row and can never
+        /// overlap each other. A 108 x 210 blur overlay sits on top while the reel is moving.
         /// </summary>
         private static GameObject BuildReelPrefab()
         {
@@ -441,6 +442,7 @@ namespace SlotGame.EditorTools
             view.strip = strip;
             view.blurOverlay = blur;
             view.rowGlows = new[] { glowTop, glowMiddle, glowBottom };
+            view.symbolSize = 70f; // one symbol per 70-unit row: no overlap between rows
             // Indexed by (int)SlotSymbol: Cherry = 0, Bell = 1, Bar = 2, Seven = 3.
             view.symbolSprites = new[] { Art.SymbolCherry, Art.SymbolBell, Art.SymbolBar, Art.SymbolSeven };
 

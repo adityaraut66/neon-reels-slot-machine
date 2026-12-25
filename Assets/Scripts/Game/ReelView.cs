@@ -15,11 +15,14 @@ namespace SlotGame.Game
     ///   accelerate (0.32 s)  -> constant cruise -> cubic ease-out deceleration (0.66 s)
     ///   -> damped spring "bounce" settle (0.42 s)
     ///
-    /// Geometry: the viewport is exactly three rows tall (3 x 60 art units). A cell is 60 units
-    /// tall but its symbol sprite is 96 units, so the top and bottom rows are cropped by the
-    /// window exactly like the reference GIF. The strip is moved with anchoredPosition.y = +s,
-    /// where s is measured in art units from the start of the strip. When s equals
-    /// resultStartIndex * cellHeight the three result cells sit in the three visible rows.
+    /// Geometry: the viewport is exactly three rows tall (3 x 70 art units) and every row is a
+    /// clipped "cell". A cell is 70 units tall and carries its own RectMask2D, while the symbol
+    /// inside it is drawn at most 70 units tall. The cells tile the strip edge to edge, so while
+    /// the strip scrolls each window row shows exactly one symbol and a symbol can never draw over
+    /// a neighbouring row (the overlap a plain strip of larger sprites would produce). The strip
+    /// is moved with anchoredPosition.y = +s, where s is measured in art units from the start of
+    /// the strip. When s equals resultStartIndex * cellHeight the three result cells sit in the
+    /// three visible rows.
     ///
     /// A streak overlay (reel_blur.png) fades in with speed to sell the motion blur, and once the
     /// reel has landed, SetWinningRows() adds pulsing gold glows and a subtle symbol bounce.
@@ -43,7 +46,7 @@ namespace SlotGame.Game
         public float bounceDuration = 0.42f;
         public float bounceFrequency = 3.3f;     // oscillations per second of the settling wobble
         public float tickSpeedThreshold = 11f;   // cells/s below which passing rows emit tick sounds
-        public float symbolSize = 96f;           // art units (row height is 60)
+        public float symbolSize = 70f;           // drawn symbol size in art units; clamped to the row height so a symbol never spills into the next row
 
         /// <summary>Raised while a reel is slowing down and passes another row (argument = row counter).</summary>
         public event Action<ReelView, int> CellCrossed;
@@ -56,11 +59,12 @@ namespace SlotGame.Game
 
         public bool IsSpinning { get; private set; }
 
-        private readonly List<Image> _cells = new List<Image>();
+        private readonly List<Image> _cells = new List<Image>();          // the symbol images (children of the cell masks)
+        private readonly List<RectTransform> _cellRects = new List<RectTransform>(); // the clipped row cells
         private readonly Image[] _rowCells = new Image[3];
         private readonly bool[] _highlighted = new bool[3];
         private Coroutine _spinRoutine;
-        private float _cellHeight = 60f;
+        private float _cellHeight = 70f;
         private float _stripWidth = 108f;
         private bool _landed;
         private bool _anyHighlighted;
@@ -81,7 +85,7 @@ namespace SlotGame.Game
                 _stripWidth = viewport.rect.width;
             }
 
-            if (_cellHeight <= 0.01f) _cellHeight = 60f;
+            if (_cellHeight <= 0.01f) _cellHeight = 70f;
             if (_stripWidth <= 0.01f) _stripWidth = 108f;
         }
 
@@ -156,21 +160,48 @@ namespace SlotGame.Game
             return symbolSprites != null && index >= 0 && index < symbolSprites.Length ? symbolSprites[index] : null;
         }
 
+        /// <summary>
+        /// Makes sure there are at least <paramref name="count"/> pooled row cells. Every cell is a
+        /// strip-width x row-height RectTransform with its own RectMask2D; the symbol image is a
+        /// centred child whose size is clamped to the row height. The mask is what guarantees that
+        /// a symbol (including its highlight pulse) is only ever visible inside its own row.
+        /// </summary>
         private void EnsureCellCount(int count)
         {
+            float cellHeight = _cellHeight;
+            float artSize = Mathf.Clamp(symbolSize, 8f, cellHeight);
+
             while (_cells.Count < count)
             {
-                var go = new GameObject("Symbol", typeof(RectTransform), typeof(Image));
-                go.transform.SetParent(strip, false);
-                var rt = (RectTransform)go.transform;
-                rt.anchorMin = new Vector2(0f, 1f);
-                rt.anchorMax = new Vector2(0f, 1f);
-                rt.pivot = new Vector2(0.5f, 0.5f);
-                rt.sizeDelta = new Vector2(symbolSize, symbolSize);
+                var cellGo = new GameObject("Cell", typeof(RectTransform), typeof(RectMask2D));
+                cellGo.transform.SetParent(strip, false);
+                var cellRt = (RectTransform)cellGo.transform;
+                cellRt.anchorMin = new Vector2(0f, 1f);
+                cellRt.anchorMax = new Vector2(0f, 1f);
+                cellRt.pivot = new Vector2(0.5f, 0.5f);
+                cellRt.sizeDelta = new Vector2(_stripWidth, cellHeight);
 
-                var image = go.GetComponent<Image>();
+                var artGo = new GameObject("Symbol", typeof(RectTransform), typeof(Image));
+                artGo.transform.SetParent(cellGo.transform, false);
+                var artRt = (RectTransform)artGo.transform;
+                artRt.anchorMin = new Vector2(0.5f, 0.5f);
+                artRt.anchorMax = new Vector2(0.5f, 0.5f);
+                artRt.pivot = new Vector2(0.5f, 0.5f);
+                artRt.anchoredPosition = Vector2.zero;
+
+                var image = artGo.GetComponent<Image>();
                 image.raycastTarget = false;
+
+                _cellRects.Add(cellRt);
                 _cells.Add(image);
+            }
+
+            // Layout can change between rebuilds (or symbolSize can be tweaked live): keep every
+            // pooled cell and symbol in sync with the current geometry.
+            for (int i = 0; i < _cells.Count; i++)
+            {
+                _cellRects[i].sizeDelta = new Vector2(_stripWidth, cellHeight);
+                ((RectTransform)_cells[i].transform).sizeDelta = new Vector2(artSize, artSize);
             }
         }
 
@@ -189,15 +220,21 @@ namespace SlotGame.Game
                     cell.gameObject.SetActive(used);
                 }
 
+                bool cellActive = used;
+                if (_cellRects[k].gameObject.activeSelf != cellActive)
+                {
+                    _cellRects[k].gameObject.SetActive(cellActive);
+                }
+
                 if (!used)
                 {
                     continue;
                 }
 
                 cell.sprite = SymbolSprite(symbols[k]);
-                var rt = (RectTransform)cell.transform;
-                rt.anchoredPosition = new Vector2(_stripWidth * 0.5f, -(k + 0.5f) * _cellHeight);
-                rt.localScale = Vector3.one; // cells are pooled: never inherit a previous highlight scale
+                _cellRects[k].anchoredPosition = new Vector2(_stripWidth * 0.5f, -(k + 0.5f) * _cellHeight);
+                cell.rectTransform.anchoredPosition = Vector2.zero;
+                cell.rectTransform.localScale = Vector3.one; // cells are pooled: never inherit a previous highlight scale
             }
 
             for (int row = 0; row < 3; row++)

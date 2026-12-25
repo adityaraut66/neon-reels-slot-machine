@@ -312,7 +312,7 @@ MonoBehaviour:
   bounceDuration: 0.42
   bounceFrequency: 3.3
   tickSpeedThreshold: 11
-  symbolSize: 96
+  symbolSize: 70
 --- !u!1 &7967707510997402086
 GameObject:
   m_ObjectHideFlags: 0
