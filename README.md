@@ -41,6 +41,8 @@ It is a **play-money** game: credits have no real-world value, there are no purc
 
 The ready-to-host build lives in **`Build/WebGL`**.
 
+![WebGL build running in Chrome](Docs/screenshots/10_webgl_chrome.png)
+
 1. Serve the folder over HTTP. The build uses Unity's default **Brotli** compression, so the server must send `Content-Encoding: br` for the `*.br` files. The repo ships a tiny helper that does exactly that:
 
    ```bash
@@ -238,7 +240,7 @@ Hand-wiring ~250 UI objects and sprite references in YAML is error-prone, so the
 
 * **37 EditMode tests** (`Assets/Tests/EditMode`) cover: weighted picker distribution and edge weights, RNG determinism, grid indexing, payline evaluation (all symbols, multiple lines, jackpot vs. regular Seven line, free-spin multiplier, no jackpot multiplication in free spins), session lifecycle (betting, two-phase commit, insufficient credits, bet fallback, free-spin award/retrigger/termination, jackpot payout/reset, gamble win/loss/limits, bailout, save/restore), and payout math.
 * **Play Mode walkthrough** with scripted RNG injection: first spin, line win, free-spin trigger and auto-play, jackpot, gamble win, bailout, reset, every popup button, sound toggle, bet steppers, keyboard Space/Escape and autoplay — each checked by screenshot and by asserting game state.
-* **WebGL smoke test** in headless Chrome: load from `Tools/serve_webgl.py`, mouse click SPIN, paytable open + `Esc`, keyboard `Space` spin, page reload confirming persisted credits. <!--WEBGL_SMOKE-->
+* **WebGL smoke test** in headless Chrome (driven over the DevTools Protocol): served with `Tools/serve_webgl.py`, loaded in ~2 s at full-window 16:9, mouse click on **SPIN** produced a real +20 G Cherry win on the payline, the **Paytable** opened on click and closed with `Esc`, `Space` triggered another spin, and after a full page reload the saved credits and jackpot pot were restored from IndexedDB (e.g. 1,000 G and pot 1000.6) — no console errors or exceptions.
 
 ---
 
